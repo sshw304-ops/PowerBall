@@ -1,0 +1,1525 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="威力彩" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link id="faviconLink" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230f766e'/%3E%3Cstop offset='100%25' stop-color='%2310b981'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='128' height='128' rx='28' fill='url(%23g)'/%3E%3Ccircle cx='64' cy='64' r='44' fill='%23ffffff' fill-opacity='0.18'/%3E%3Ctext x='64' y='74' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='32' fill='%23ffffff'%3E威力彩%3C/text%3E%3C/svg%3E" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" href="" />
+  <link id="pwaManifestLink" rel="manifest" href="" />
+  <title>威力彩 統計優化預測工具（近80期四組加權 35/28/22/15%）</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
+    .ball-btn {
+      transition: transform 0.12s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .ball-btn:active {
+      transform: scale(0.94);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <div class="max-w-5xl mx-auto px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+    <!-- Header -->
+    <header class="bg-gradient-to-r from-teal-700 to-emerald-600 text-white rounded-2xl p-5 sm:p-6 shadow-md">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight">威力彩 統計優化預測模組</h1>
+          <p class="text-teal-50 text-sm mt-1">近 80 期四組衰減（35% → 28% → 22% → 15%），汰除星期與十位數雜訊、支援自動更新與重整</p>
+        </div>
+        <span id="dataBadge" class="inline-flex items-center self-start sm:self-center px-3 py-1 rounded-full text-xs font-semibold bg-white/20 backdrop-blur-sm text-white">
+          目前：含 11/30～12/07 實盤＋模擬資料（80 期）
+        </span>
+      </div>
+    </header>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg transition-opacity duration-200"></div>
+
+    <!-- Step 1: History Data Source (80 Draws + Quick Append) -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">1. 近 80 期歷史開獎資料（內部依落球序／每日更新）</h2>
+          <p class="text-xs sm:text-sm text-slate-500">資料會自動儲存於瀏覽器；每週一、四開獎後可直接新增最新一期，自動保留近 80 期並依四組遞減權重計算。</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnToggleHistory" type="button" class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">
+            展開匯入 / 貼上資料
+          </button>
+          <button id="btnLoadDemo" type="button" class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200">
+            重設為模擬示範資料
+          </button>
+        </div>
+      </div>
+
+      <!-- Auto-Sync & Daily Refresh Bar -->
+      <div class="rounded-xl bg-teal-50/70 border border-teal-200 p-3 space-y-2">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-700 text-white">每日自動更新</span>
+            <span id="autoSyncStatus" class="text-xs font-medium text-slate-700">準備就緒</span>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer select-none">
+              <input id="autoSyncEnabled" type="checkbox" checked class="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-3.5 h-3.5" />
+              <span>開啟自動同步與重整（週一/四 20:45）</span>
+            </label>
+            <button id="btnSyncNow" type="button" class="px-3 py-1 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold">
+              立即檢查更新
+            </button>
+          </div>
+        </div>
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <span class="text-[11px] font-semibold text-slate-500 shrink-0">同步來源 URL（選填）：</span>
+          <input id="syncFeedUrl" type="url" placeholder="例：https://你的帳號.github.io/superlotto/latest.json（支援 JSON / CSV）" class="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+      </div>
+
+      <!-- Quick Append Bar -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-slate-100">
+        <span class="text-xs font-semibold text-slate-600 shrink-0">快速更新（第一區落球序6碼 + 第二區1碼）：</span>
+        <input id="dailyAppendInput" type="text" inputmode="numeric" placeholder="例：19 18 07 20 15 25 03" class="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        <button id="btnAppendDaily" type="button" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shrink-0">
+          + 新增最新開獎
+        </button>
+      </div>
+
+      <div id="historyPanel" class="hidden pt-3 border-t border-slate-100 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+          <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium cursor-pointer w-fit">
+            <span>選擇 CSV 檔案</span>
+            <input id="csvFileInput" type="file" accept=".csv,.txt" class="hidden" />
+          </label>
+          <label class="inline-flex items-center gap-2 text-sm text-slate-600 cursor-pointer select-none">
+            <input id="newestFirstCheckbox" type="checkbox" class="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-4 h-4" />
+            <span>第一行是最新一期（由新到舊排列）</span>
+          </label>
+        </div>
+
+        <div>
+          <label for="historyTextarea" class="block text-xs font-medium text-slate-600 mb-1">
+            貼上歷史開獎（每行一期：第一區 6 碼依落球序 + 最後 1 碼為第二區，可附日期如 2026/12/07）：
+          </label>
+          <textarea id="historyTextarea" rows="5" placeholder="2026/12/07 17 03 34 15 25 05 02&#10;2026/12/03 37 05 29 10 38 23 06&#10;2026/11/30 03 23 26 28 36 37 01" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 font-mono"></textarea>
+        </div>
+
+        <div class="flex items-center justify-between gap-3">
+          <span id="historyParseStatus" class="text-xs text-slate-500">已載入 80 期</span>
+          <button id="btnApplyHistory" type="button" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold">
+            套用歷史資料並重算
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 2: Input Previous Draw (Zone 1 01-38 ascending + Zone 2 01-08) + Target Weekday -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">2. 輸入前一期獎號（由小到大）與開獎星期</h2>
+            <span id="prevDrawDateBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-100 text-teal-900"></span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">第一區 01～38 選 6 碼（自動由小到大）、第二區 01～08 選 1 碼；分析時仍依歷史「落球序」進行拖牌計算。</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnUseLatest" type="button" class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">
+            帶入最新一期
+          </button>
+          <button id="btnClearPrev" type="button" class="px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">
+            清除重選
+          </button>
+        </div>
+      </div>
+
+      <!-- Selected Display + Text Input -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs font-semibold text-slate-500">已選獎號：</span>
+          <div id="selectedBallsContainer" class="flex items-center gap-1.5 flex-wrap"></div>
+        </div>
+        <div class="flex gap-2">
+          <input id="prevTextInput" type="text" inputmode="numeric" placeholder="第一區6碼 + 第二區1碼，例：03 05 15 17 25 34 + 02" class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          <button id="btnApplyText" type="button" class="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold shrink-0">
+            套用
+          </button>
+        </div>
+      </div>
+
+
+      <!-- Zone 1 (01-38) & Zone 2 (01-08) Tap Grids -->
+      <div class="space-y-3 pt-1">
+        <div>
+          <div class="text-xs font-semibold text-slate-600 mb-1.5">第一區（01～38，選 6 碼）</div>
+          <div id="zone1Grid" class="grid grid-cols-7 sm:grid-cols-10 md:grid-cols-13 gap-2"></div>
+        </div>
+        <div class="pt-2 border-t border-slate-100">
+          <div class="text-xs font-semibold text-rose-700 mb-1.5">第二區（01～08，選 1 碼）</div>
+          <div id="zone2Grid" class="grid grid-cols-4 sm:grid-cols-8 gap-2 max-w-md"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 3: Prediction Summary -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <p class="text-xs font-semibold text-teal-700 uppercase tracking-wider">熱門推薦尾數（Top 3）</p>
+        <div id="topTailsSummary" class="mt-3 flex flex-wrap gap-2"></div>
+        <p id="prevTailsNote" class="text-xs text-slate-500 mt-3"></p>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <p class="text-xs font-semibold text-teal-700 uppercase tracking-wider">綜合推薦參考（6 + 1 碼）</p>
+          <span id="targetDateBadge6" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-100 text-teal-800"></span>
+        </div>
+        <div id="topNumsSummary" class="mt-3 flex flex-wrap items-center gap-1.5"></div>
+        <p id="weightFormulaNote" class="text-xs text-slate-500 mt-3"></p>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <p class="text-xs font-semibold text-emerald-700 uppercase tracking-wider">二合推薦（4 組）</p>
+          <span id="targetDateBadge2" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800"></span>
+        </div>
+        <div id="twoStarPairsContainer" class="mt-3 grid grid-cols-2 gap-2"></div>
+        <p class="text-[11px] text-slate-500 mt-3">結合雙碼機率 (60%) 與四組加權共現率 (40%) 選出。</p>
+      </div>
+    </section>
+
+    <!-- Step 3.5: 4-Group Segmented Trend -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <div>
+        <h3 class="text-base font-bold text-slate-900">近 80 期四組分段趨勢（20 期為一組，正規化權重）</h3>
+        <p class="text-xs sm:text-sm text-slate-500">依指數衰減調整為 35% → 28% → 22% → 15%（合計 100%），兼顧近期熱度與統計穩定性。</p>
+      </div>
+      <div id="groupCardsContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+    </section>
+
+    <!-- Step 4: Reference Tools (Sum Odd/Even & 1-19 vs 20-38) -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-base font-bold text-slate-900">第一區總和奇數 / 偶數機率參考</h3>
+          <span id="prevSumBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700"></span>
+        </div>
+        <div id="sumOddEvenCards" class="grid grid-cols-2 gap-3"></div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="text-xs text-slate-500 bg-slate-50 border-y border-slate-200">
+              <tr>
+                <th class="py-2 px-3">總和類型</th>
+                <th class="py-2 px-3 text-right">綜合機率</th>
+                <th class="py-2 px-3 text-right">前期後條件</th>
+                <th class="py-2 px-3 text-right">四組加權基準</th>
+              </tr>
+            </thead>
+            <tbody id="sumOddEvenTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-base font-bold text-slate-900">1～19 與 20～38 出現多寡比較</h3>
+          <span id="prevZoneBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700"></span>
+        </div>
+        <p class="text-xs text-slate-500">規則：單區開出 <strong>4 個以上</strong>（或 3 個且另一區較少）為「多」，<strong>1～2 個</strong>為「少」，3:3 為均衡。</p>
+        <div id="zoneSummaryCards" class="grid grid-cols-2 gap-3"></div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="text-xs text-slate-500 bg-slate-50 border-y border-slate-200">
+              <tr>
+                <th class="py-2 px-3">1～19 vs 20～38</th>
+                <th class="py-2 px-3">多寡判定</th>
+                <th class="py-2 px-3 text-right">實際期數</th>
+                <th class="py-2 px-3 text-right">加權機率</th>
+              </tr>
+            </thead>
+            <tbody id="zoneDistTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 5: Zone 2 (01-08) & Tail Digit Analysis -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Zone 2 (01-08) Analysis -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-base font-bold text-slate-900">第二區（01～08）機率分析</h3>
+          <span id="prevZ2Badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800"></span>
+        </div>
+        <div class="relative h-64">
+          <canvas id="zone2Chart"></canvas>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="text-xs text-slate-500 bg-slate-50 border-y border-slate-200">
+              <tr>
+                <th class="py-2 px-3">第二區</th>
+                <th class="py-2 px-3 text-right">綜合機率</th>
+                <th class="py-2 px-3 text-right">前期後條件</th>
+                <th class="py-2 px-3 text-right">近80期次數</th>
+              </tr>
+            </thead>
+            <tbody id="zone2TableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <h3 class="text-base font-bold text-slate-900">第一區 0尾 ～ 9尾 下一期機率分布</h3>
+        <div class="relative h-64">
+          <canvas id="tailChart"></canvas>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="text-xs text-slate-500 bg-slate-50 border-y border-slate-200">
+              <tr>
+                <th class="py-2 px-3">尾數</th>
+                <th class="py-2 px-3 text-right">綜合機率</th>
+                <th class="py-2 px-3 text-right">落球序拖牌</th>
+                <th class="py-2 px-3 text-right">四組加權基準</th>
+              </tr>
+            </thead>
+            <tbody id="tailTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 7: Top 15 Recommended Numbers -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-base font-bold text-slate-900">第一區下一期高機率推薦號碼（Top 15）</h3>
+        <span id="targetDateBadge15" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-teal-100 text-teal-800"></span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="text-xs text-slate-500 bg-slate-50 border-y border-slate-200">
+            <tr>
+              <th class="py-2 px-3">排名</th>
+              <th class="py-2 px-3">號碼</th>
+              <th class="py-2 px-3 text-right">綜合權重</th>
+              <th class="py-2 px-3 text-right">近80期</th>
+              <th class="py-2 px-3 text-right">遺漏</th>
+            </tr>
+          </thead>
+          <tbody id="numTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="text-center text-xs text-slate-400 pb-4">
+      ※ 提醒：彩券開獎為獨立隨機事件，本模組已汰除星期與十位數雜訊，僅採四組正規化加權頻率、落球序拖牌與尾數機率作為參考。
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const Z1_MIN = 1;
+      const Z1_MAX = 38;
+      const Z1_COUNT = 6;
+      const Z2_MIN = 1;
+      const Z2_MAX = 8;
+      const MAX_HISTORY = 80;
+      const GROUP_SIZE = 20;
+      const GROUP_WEIGHTS = [0.35, 0.28, 0.22, 0.15];
+      const GROUP_LABELS = [
+        { title: '第一組（最近 1～20 期）', pct: '35%' },
+        { title: '第二組（前 21～40 期）', pct: '28%' },
+        { title: '第三組（前 41～60 期）', pct: '22%' },
+        { title: '第四組（前 61～80 期）', pct: '15%' }
+      ];
+      const STORAGE_KEY = 'superlotto_history_v1';
+      const SYNC_SETTINGS_KEY = 'superlotto_sync_settings_v1';
+      const DRAW_WEEKDAYS = [1, 4]; // Mon & Thu
+      const WEEKDAY_NAMES = { 1: '星期一', 4: '星期四' };
+
+      // Real verified recent Super Lotto draws (oldest -> newest), Zone 1 in draw order (落球序) + Zone 2
+      const VERIFIED_RECENT_DRAWS = [
+        { date: '2026/11/30', period: '115096', weekday: 1, z1: [3, 23, 26, 28, 36, 37], z2: 1 },
+        { date: '2026/12/03', period: '115097', weekday: 4, z1: [37, 5, 29, 10, 38, 23], z2: 6 },
+        { date: '2026/12/07', period: '115098', weekday: 1, z1: [17, 3, 34, 15, 25, 5], z2: 2 },
+        { date: '2026/12/10', period: '115099', weekday: 4, z1: [19, 18, 7, 20, 15, 25], z2: 3 }
+      ];
+
+      function formatYMD(d) {
+        return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+      }
+
+      function parseYMD(str) {
+        if (!str) return null;
+        const m = str.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+        if (!m) return null;
+        return new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+      }
+
+      function getNextTargetDateStr(baseDateStr, targetWeekday) {
+        const base = parseYMD(baseDateStr) || new Date(2026, 11, 10);
+        const cur = new Date(base.getTime());
+        cur.setDate(cur.getDate() + 1);
+        for (let i = 0; i < 8; i++) {
+          if (cur.getDay() === targetWeekday) return formatYMD(cur);
+          cur.setDate(cur.getDate() + 1);
+        }
+        return formatYMD(cur);
+      }
+
+      let state = {
+        history: [], // { z1: number[] (落球序), z2: number, weekday: number, date: string, period?: string }
+        isDemo: true,
+        prevZ1: [], // Ascending (由小到大)
+        prevZ2: 2,
+        prevDrawDateLabel: '',
+        targetWeekday: 1,
+        tailChartInstance: null,
+        zone2ChartInstance: null,
+        autoSyncTimer: null,
+        toastTimer: null
+      };
+
+      const el = {
+        dataBadge: document.getElementById('dataBadge'),
+        toast: document.getElementById('toast'),
+        autoSyncStatus: document.getElementById('autoSyncStatus'),
+        autoSyncEnabled: document.getElementById('autoSyncEnabled'),
+        btnSyncNow: document.getElementById('btnSyncNow'),
+        syncFeedUrl: document.getElementById('syncFeedUrl'),
+        btnToggleHistory: document.getElementById('btnToggleHistory'),
+        btnLoadDemo: document.getElementById('btnLoadDemo'),
+        dailyAppendInput: document.getElementById('dailyAppendInput'),
+        btnAppendDaily: document.getElementById('btnAppendDaily'),
+        historyPanel: document.getElementById('historyPanel'),
+        csvFileInput: document.getElementById('csvFileInput'),
+        newestFirstCheckbox: document.getElementById('newestFirstCheckbox'),
+        historyTextarea: document.getElementById('historyTextarea'),
+        historyParseStatus: document.getElementById('historyParseStatus'),
+        btnApplyHistory: document.getElementById('btnApplyHistory'),
+        btnUseLatest: document.getElementById('btnUseLatest'),
+        btnClearPrev: document.getElementById('btnClearPrev'),
+        prevDrawDateBadge: document.getElementById('prevDrawDateBadge'),
+        selectedBallsContainer: document.getElementById('selectedBallsContainer'),
+        prevTextInput: document.getElementById('prevTextInput'),
+        btnApplyText: document.getElementById('btnApplyText'),
+        zone1Grid: document.getElementById('zone1Grid'),
+        zone2Grid: document.getElementById('zone2Grid'),
+        topTailsSummary: document.getElementById('topTailsSummary'),
+        prevTailsNote: document.getElementById('prevTailsNote'),
+        targetDateBadge6: document.getElementById('targetDateBadge6'),
+        targetDateBadge2: document.getElementById('targetDateBadge2'),
+        targetDateBadge15: document.getElementById('targetDateBadge15'),
+        topNumsSummary: document.getElementById('topNumsSummary'),
+        weightFormulaNote: document.getElementById('weightFormulaNote'),
+        twoStarPairsContainer: document.getElementById('twoStarPairsContainer'),
+        groupCardsContainer: document.getElementById('groupCardsContainer'),
+        prevSumBadge: document.getElementById('prevSumBadge'),
+        sumOddEvenCards: document.getElementById('sumOddEvenCards'),
+        sumOddEvenTableBody: document.getElementById('sumOddEvenTableBody'),
+        prevZoneBadge: document.getElementById('prevZoneBadge'),
+        zoneSummaryCards: document.getElementById('zoneSummaryCards'),
+        zoneDistTableBody: document.getElementById('zoneDistTableBody'),
+        prevZ2Badge: document.getElementById('prevZ2Badge'),
+        zone2TableBody: document.getElementById('zone2TableBody'),
+        tailTableBody: document.getElementById('tailTableBody'),
+        numTableBody: document.getElementById('numTableBody'),
+        zone2Chart: document.getElementById('zone2Chart'),
+        tailChart: document.getElementById('tailChart')
+      };
+
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.remove('hidden');
+        if (state.toastTimer) clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => { el.toast.classList.add('hidden'); }, 2600);
+      }
+
+      function pad2(n) {
+        return String(n).padStart(2, '0');
+      }
+
+      function sameSixSet(a, b) {
+        if (a.length !== 6 || b.length !== 6) return false;
+        const sa = [...a].sort((x, y) => x - y);
+        const sb = [...b].sort((x, y) => x - y);
+        return sa.every((v, idx) => v === sb[idx]);
+      }
+
+      function saveHistoryToStorage() {
+        try {
+          if (state.isDemo) localStorage.removeItem(STORAGE_KEY);
+          else localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history.slice(-MAX_HISTORY)));
+        } catch (err) {}
+      }
+
+      function loadHistoryFromStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length >= 2) return parsed.slice(-MAX_HISTORY);
+        } catch (err) { return null; }
+        return null;
+      }
+
+      function mulberry32(a) {
+        return function() {
+          let t = a += 0x6D2B79F5;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function generateDemoHistory(count = MAX_HISTORY) {
+        const rand = mulberry32(63808);
+        const simCount = Math.max(0, count - VERIFIED_RECENT_DRAWS.length);
+        const simDraws = [];
+        let cursor = new Date(2026, 10, 29); // Before 2026/11/30
+        const dates = [];
+        while (dates.length < simCount) {
+          if (cursor.getDay() === 1 || cursor.getDay() === 4) {
+            dates.push({ date: formatYMD(cursor), weekday: cursor.getDay() });
+          }
+          cursor.setDate(cursor.getDate() - 1);
+        }
+        dates.reverse();
+
+        for (let i = 0; i < simCount; i++) {
+          const pool = Array.from({ length: Z1_MAX }, (_, idx) => idx + 1);
+          for (let j = pool.length - 1; j > 0; j--) {
+            const k = Math.floor(rand() * (j + 1));
+            [pool[j], pool[k]] = [pool[k], pool[j]];
+          }
+          const z2 = Math.floor(rand() * Z2_MAX) + 1;
+          simDraws.push({
+            z1: pool.slice(0, Z1_COUNT),
+            z2,
+            weekday: dates[i].weekday,
+            date: dates[i].date
+          });
+        }
+        return [...simDraws, ...VERIFIED_RECENT_DRAWS].slice(-count);
+      }
+
+      function extractDateInfoFromLine(line) {
+        const match = line.match(/(\d{3,4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+        if (!match) return null;
+        let year = parseInt(match[1], 10);
+        if (year < 1911) year += 1911;
+        const d = new Date(year, parseInt(match[2], 10) - 1, parseInt(match[3], 10));
+        if (Number.isNaN(d.getTime())) return null;
+        const wd = d.getDay();
+        const mappedWd = (wd === 1 || wd === 4) ? wd : (wd < 3 ? 1 : 4);
+        return { date: formatYMD(d), weekday: mappedWd };
+      }
+
+      function assignFallbackDates(count) {
+        const cur = new Date(2026, 11, 10);
+        const res = new Array(count);
+        let idx = count - 1;
+        while (idx >= 0) {
+          if (cur.getDay() === 1 || cur.getDay() === 4) {
+            res[idx] = { date: formatYMD(cur), weekday: cur.getDay() };
+            idx--;
+          }
+          cur.setDate(cur.getDate() - 1);
+        }
+        return res;
+      }
+
+      function parseHistoryText(text, newestFirst) {
+        const lines = text.split(/\r?\n/);
+        const rawDraws = [];
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          const dateInfo = extractDateInfoFromLine(trimmed);
+          const cleanLine = trimmed.replace(/\d{3,4}[\/\-]\d{1,2}[\/\-]\d{1,2}/g, ' ');
+          const tokens = cleanLine.split(/[\s,、;|+]+/);
+          const nums = [];
+          for (const tk of tokens) {
+            if (!/^\d+$/.test(tk)) continue;
+            nums.push(parseInt(tk, 10));
+          }
+          // Expect last 7 numbers: 6 for Zone 1 (1..38 unique) + 1 for Zone 2 (1..8)
+          if (nums.length >= 7) {
+            const tail7 = nums.slice(-7);
+            const z1 = tail7.slice(0, 6);
+            const z2 = tail7[6];
+            if (
+              new Set(z1).size === 6 &&
+              z1.every(n => n >= Z1_MIN && n <= Z1_MAX) &&
+              z2 >= Z2_MIN && z2 <= Z2_MAX
+            ) {
+              rawDraws.push({ z1, z2, dateInfo });
+            }
+          }
+        }
+        if (newestFirst) rawDraws.reverse();
+        const sliced = rawDraws.slice(-MAX_HISTORY);
+        const fallback = assignFallbackDates(sliced.length);
+        return sliced.map((item, idx) => ({
+          z1: item.z1,
+          z2: item.z2,
+          weekday: item.dateInfo ? item.dateInfo.weekday : fallback[idx].weekday,
+          date: item.dateInfo ? item.dateInfo.date : fallback[idx].date
+        }));
+      }
+
+      function getGroupIndex(idx, totalDraws) {
+        const revIdx = totalDraws - 1 - idx;
+        return Math.min(3, Math.floor(revIdx / GROUP_SIZE));
+      }
+
+      function resolveDrawOrderForPrev(history, prevZ1Sorted) {
+        for (let i = history.length - 1; i >= 0; i--) {
+          if (sameSixSet(history[i].z1, prevZ1Sorted)) {
+            return { drawOrderNums: [...history[i].z1], hasExactOrder: true };
+          }
+        }
+        return { drawOrderNums: [...prevZ1Sorted], hasExactOrder: false };
+      }
+
+      function analyzeProbabilities(history, prevZ1Sorted, prevZ2) {
+        const totalDraws = history.length;
+        const { drawOrderNums: prevForAnalysis, hasExactOrder } = resolveDrawOrderForPrev(history, prevZ1Sorted);
+
+        const numRawFreq = new Array(Z1_MAX + 1).fill(0);
+        const pairRawCounts = Array.from({ length: Z1_MAX + 1 }, () => new Array(Z1_MAX + 1).fill(0));
+        const lastSeen = new Array(Z1_MAX + 1).fill(totalDraws);
+
+        const numWeightedFreq = new Array(Z1_MAX + 1).fill(0);
+        const tailWeightedFreq = new Array(10).fill(0);
+        const pairWeightedCounts = Array.from({ length: Z1_MAX + 1 }, () => new Array(Z1_MAX + 1).fill(0));
+
+        const z2RawFreq = new Array(Z2_MAX + 1).fill(0);
+        const z2WeightedFreq = new Array(Z2_MAX + 1).fill(0);
+        const z2Follow = Array.from({ length: Z2_MAX + 1 }, () => new Array(Z2_MAX + 1).fill(0));
+        const z2Triggers = new Array(Z2_MAX + 1).fill(0);
+
+        let totalDrawWeight = 0;
+
+        let sumOddRaw = 0, sumEvenRaw = 0, sumOddWeighted = 0, sumEvenWeighted = 0;
+        const sumTransition = { odd: { odd: 0, even: 0, total: 0 }, even: { odd: 0, even: 0, total: 0 } };
+
+        let smallMajorRaw = 0, largeMajorRaw = 0, smallMajorWeighted = 0, largeMajorWeighted = 0;
+        const splitRawCounts = { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 0, 0: 0 };
+        const splitWeightedCounts = { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 0, 0: 0 };
+        const zoneTransition = { smallMajor: { smallMajor: 0, largeMajor: 0, total: 0 }, largeMajor: { smallMajor: 0, largeMajor: 0, total: 0 } };
+
+        const groupStats = [0, 1, 2, 3].map(g => ({
+          groupIdx: g,
+          title: GROUP_LABELS[g].title,
+          pct: GROUP_LABELS[g].pct,
+          drawCount: 0,
+          numFreq: new Array(Z1_MAX + 1).fill(0),
+          tailFreq: new Array(10).fill(0)
+        }));
+
+        history.forEach((drawObj, idx) => {
+          const z1 = drawObj.z1;
+          const z2 = drawObj.z2;
+          const gIdx = getGroupIndex(idx, totalDraws);
+          const w = GROUP_WEIGHTS[gIdx];
+          totalDrawWeight += w;
+
+          groupStats[gIdx].drawCount++;
+          z2RawFreq[z2]++;
+          z2WeightedFreq[z2] += w;
+
+          let drawSum = 0;
+          let smallCount = 0;
+          z1.forEach(n => {
+            numRawFreq[n]++;
+            numWeightedFreq[n] += w;
+            tailWeightedFreq[n % 10] += w;
+            lastSeen[n] = totalDraws - 1 - idx;
+
+            groupStats[gIdx].numFreq[n]++;
+            groupStats[gIdx].tailFreq[n % 10]++;
+
+            drawSum += n;
+            if (n <= 19) smallCount++;
+          });
+
+          for (let a = 0; a < z1.length; a++) {
+            for (let b = a + 1; b < z1.length; b++) {
+              const x = Math.min(z1[a], z1[b]);
+              const y = Math.max(z1[a], z1[b]);
+              pairRawCounts[x][y]++;
+              pairWeightedCounts[x][y] += w;
+            }
+          }
+
+          if (drawSum % 2 === 1) { sumOddRaw++; sumOddWeighted += w; }
+          else { sumEvenRaw++; sumEvenWeighted += w; }
+
+          splitRawCounts[smallCount] = (splitRawCounts[smallCount] || 0) + 1;
+          splitWeightedCounts[smallCount] = (splitWeightedCounts[smallCount] || 0) + w;
+          if (smallCount >= 3) { smallMajorRaw++; smallMajorWeighted += w; }
+          else { largeMajorRaw++; largeMajorWeighted += w; }
+
+          if (idx < totalDraws - 1) {
+            const nextW = GROUP_WEIGHTS[getGroupIndex(idx + 1, totalDraws)];
+            const nextZ1 = history[idx + 1].z1;
+            const nextZ2 = history[idx + 1].z2;
+            z2Triggers[z2] += nextW;
+            z2Follow[z2][nextZ2] += nextW;
+
+            const nextSum = nextZ1.reduce((a, b) => a + b, 0);
+            const currParity = drawSum % 2 === 1 ? 'odd' : 'even';
+            const nextParity = nextSum % 2 === 1 ? 'odd' : 'even';
+            sumTransition[currParity].total += nextW;
+            sumTransition[currParity][nextParity] += nextW;
+
+            const nextSmall = nextZ1.filter(n => n <= 19).length;
+            const currZone = smallCount >= 3 ? 'smallMajor' : 'largeMajor';
+            const nextZone = nextSmall >= 3 ? 'smallMajor' : 'largeMajor';
+            zoneTransition[currZone].total += nextW;
+            zoneTransition[currZone][nextZone] += nextW;
+          }
+        });
+
+        const posNumFollow = Array.from({ length: Z1_COUNT }, () => Array.from({ length: Z1_MAX + 1 }, () => new Array(Z1_MAX + 1).fill(0)));
+        const posNumTriggers = Array.from({ length: Z1_COUNT }, () => new Array(Z1_MAX + 1).fill(0));
+        const posTailFollow = Array.from({ length: Z1_COUNT }, () => Array.from({ length: 10 }, () => new Array(10).fill(0)));
+        const posTailTriggers = Array.from({ length: Z1_COUNT }, () => new Array(10).fill(0));
+
+        const genNumFollow = Array.from({ length: Z1_MAX + 1 }, () => new Array(Z1_MAX + 1).fill(0));
+        const genNumTriggers = new Array(Z1_MAX + 1).fill(0);
+        const genTailFollow = Array.from({ length: 10 }, () => new Array(10).fill(0));
+        const genTailTriggers = new Array(10).fill(0);
+
+        for (let i = 0; i < totalDraws - 1; i++) {
+          const curr = history[i].z1;
+          const next = history[i + 1].z1;
+          const tw = GROUP_WEIGHTS[getGroupIndex(i + 1, totalDraws)];
+          curr.forEach((cn, pos) => {
+            posNumTriggers[pos][cn] += tw;
+            genNumTriggers[cn] += tw;
+            const ct = cn % 10;
+            posTailTriggers[pos][ct] += tw;
+            genTailTriggers[ct] += tw;
+            next.forEach(nn => {
+              posNumFollow[pos][cn][nn] += tw;
+              genNumFollow[cn][nn] += tw;
+              posTailFollow[pos][ct][nn % 10] += tw;
+              genTailFollow[ct][nn % 10] += tw;
+            });
+          });
+        }
+
+        const totalWeightedBalls = totalDrawWeight * Z1_COUNT || 1;
+
+        let tailResults = [];
+        for (let t = 0; t < 10; t++) {
+          const baseProb = tailWeightedFreq[t] / totalWeightedBalls;
+          let condProbs = [];
+          prevForAnalysis.forEach((pn, pos) => {
+            const pt = pn % 10;
+            if (hasExactOrder && posTailTriggers[pos][pt] > 0) {
+              condProbs.push(posTailFollow[pos][pt][t] / (posTailTriggers[pos][pt] * Z1_COUNT));
+            } else if (genTailTriggers[pt] > 0) {
+              condProbs.push(genTailFollow[pt][t] / (genTailTriggers[pt] * Z1_COUNT));
+            }
+          });
+          const condProb = condProbs.length > 0 ? condProbs.reduce((a, b) => a + b, 0) / condProbs.length : baseProb;
+          tailResults.push({ tail: t, baseProb, condProb, combined: 0.6 * condProb + 0.4 * baseProb });
+        }
+        const tailSum = tailResults.reduce((a, b) => a + b.combined, 0) || 1;
+        tailResults = tailResults.map(x => ({ ...x, combined: x.combined / tailSum })).sort((a, b) => b.combined - a.combined);
+        const tailProbMap = {};
+        tailResults.forEach(x => { tailProbMap[x.tail] = x.combined; });
+
+        // Optimized Zone 1 scoring: 55% weighted frequency + 25% trailing transition + 20% tail prob
+        const numScores = [];
+        for (let n = Z1_MIN; n <= Z1_MAX; n++) {
+          const baseNumProb = numWeightedFreq[n] / totalWeightedBalls;
+          let condNumProbs = [];
+          prevForAnalysis.forEach((pn, pos) => {
+            const posTrig = posNumTriggers[pos][pn];
+            const genTrig = genNumTriggers[pn];
+            const genP = genTrig > 0 ? genNumFollow[pn][n] / (genTrig * Z1_COUNT) : baseNumProb;
+            if (hasExactOrder && posTrig > 0) {
+              const posP = posNumFollow[pos][pn][n] / (posTrig * Z1_COUNT);
+              condNumProbs.push(0.7 * posP + 0.3 * genP);
+            } else {
+              condNumProbs.push(genP);
+            }
+          });
+          const condNumProb = condNumProbs.length > 0 ? condNumProbs.reduce((a, b) => a + b, 0) / condNumProbs.length : baseNumProb;
+          const tailP = tailProbMap[n % 10];
+          const score = 0.55 * baseNumProb + 0.25 * condNumProb + 0.20 * tailP;
+          numScores.push({
+            num: n,
+            score,
+            freq: numRawFreq[n],
+            missing: lastSeen[n]
+          });
+        }
+        const scoreSum = numScores.reduce((a, b) => a + b.score, 0) || 1;
+        const numResults = numScores.map(x => ({ ...x, prob: x.score / scoreSum })).sort((a, b) => b.prob - a.prob);
+        const numProbMap = {};
+        numResults.forEach(x => { numProbMap[x.num] = x.prob; });
+
+        // Zone 2 (01-08) scoring: 60% weighted frequency + 40% conditional transition
+        let z2Results = [];
+        for (let z = Z2_MIN; z <= Z2_MAX; z++) {
+          const baseP = z2WeightedFreq[z] / (totalDrawWeight || 1);
+          const condP = (prevZ2 && z2Triggers[prevZ2] > 0) ? z2Follow[prevZ2][z] / z2Triggers[prevZ2] : baseP;
+          const combined = 0.60 * baseP + 0.40 * condP;
+          z2Results.push({ z2: z, baseP, condP, combined, count: z2RawFreq[z] });
+        }
+        const z2Sum = z2Results.reduce((a, b) => a + b.combined, 0) || 1;
+        z2Results = z2Results.map(x => ({ ...x, combined: x.combined / z2Sum })).sort((a, b) => b.combined - a.combined);
+
+        // 二合 (4 組): 60% avg node prob + 40% co-occurrence rate
+        const allPairs = [];
+        for (let a = Z1_MIN; a <= Z1_MAX; a++) {
+          for (let b = a + 1; b <= Z1_MAX; b++) {
+            const coCount = pairRawCounts[a][b];
+            const coRate = pairWeightedCounts[a][b] / (totalDrawWeight || 1);
+            const avgNodeProb = (numProbMap[a] + numProbMap[b]) / 2;
+            allPairs.push({ a, b, coCount, pairScore: 0.60 * avgNodeProb + 0.40 * coRate });
+          }
+        }
+        allPairs.sort((x, y) => y.pairScore - x.pairScore);
+        const twoStarPairs = [];
+        const usedCounts = {};
+        for (const p of allPairs) {
+          if ((usedCounts[p.a] || 0) < 2 && (usedCounts[p.b] || 0) < 2) {
+            twoStarPairs.push(p);
+            usedCounts[p.a] = (usedCounts[p.a] || 0) + 1;
+            usedCounts[p.b] = (usedCounts[p.b] || 0) + 1;
+            if (twoStarPairs.length === 4) break;
+          }
+        }
+
+        // Sum Odd/Even
+        const prevSum = prevZ1Sorted.reduce((a, b) => a + b, 0);
+        const prevParity = prevSum % 2 === 1 ? 'odd' : 'even';
+        const baseOddProb = sumOddWeighted / (totalDrawWeight || 1);
+        const baseEvenProb = sumEvenWeighted / (totalDrawWeight || 1);
+        const transParity = sumTransition[prevParity];
+        const condOddProb = transParity.total > 0 ? transParity.odd / transParity.total : baseOddProb;
+        const condEvenProb = transParity.total > 0 ? transParity.even / transParity.total : baseEvenProb;
+        const sumOddEven = {
+          prevSum,
+          prevParity,
+          odd: { count: sumOddRaw, baseProb: baseOddProb, condProb: condOddProb, combined: 0.6 * condOddProb + 0.4 * baseOddProb },
+          even: { count: sumEvenRaw, baseProb: baseEvenProb, condProb: condEvenProb, combined: 0.6 * condEvenProb + 0.4 * baseEvenProb }
+        };
+
+        // Zone 1-19 vs 20-38
+        const prevSmallCount = prevZ1Sorted.filter(n => n <= 19).length;
+        const prevLargeCount = Z1_COUNT - prevSmallCount;
+        const prevZoneKey = prevSmallCount >= 3 ? 'smallMajor' : 'largeMajor';
+        const baseSmallMajorProb = smallMajorWeighted / (totalDrawWeight || 1);
+        const baseLargeMajorProb = largeMajorWeighted / (totalDrawWeight || 1);
+        const transZone = zoneTransition[prevZoneKey];
+        const condSmallMajorProb = transZone.total > 0 ? transZone.smallMajor / transZone.total : baseSmallMajorProb;
+        const condLargeMajorProb = transZone.total > 0 ? transZone.largeMajor / transZone.total : baseLargeMajorProb;
+        const zoneAnalysis = {
+          prevSmallCount,
+          prevLargeCount,
+          smallMajor: { count: smallMajorRaw, baseProb: baseSmallMajorProb, condProb: condSmallMajorProb, combined: 0.6 * condSmallMajorProb + 0.4 * baseSmallMajorProb },
+          largeMajor: { count: largeMajorRaw, baseProb: baseLargeMajorProb, condProb: condLargeMajorProb, combined: 0.6 * condLargeMajorProb + 0.4 * baseLargeMajorProb },
+          splits: [6, 5, 4, 3, 2, 1, 0].map(sc => ({
+            small: sc,
+            large: Z1_COUNT - sc,
+            count: splitRawCounts[sc] || 0,
+            prob: (splitWeightedCounts[sc] || 0) / (totalDrawWeight || 1)
+          }))
+        };
+
+        const groupSummary = groupStats.map(gs => {
+          const topNums = [];
+          for (let n = Z1_MIN; n <= Z1_MAX; n++) topNums.push({ num: n, count: gs.numFreq[n] });
+          topNums.sort((a, b) => b.count - a.count || a.num - b.num);
+          let bestTail = 0;
+          for (let t = 1; t < 10; t++) if (gs.tailFreq[t] > gs.tailFreq[bestTail]) bestTail = t;
+          return { title: gs.title, pct: gs.pct, drawCount: gs.drawCount, topNums: topNums.slice(0, 5), bestTail };
+        });
+
+        return { tailResults, numResults, z2Results, twoStarPairs, sumOddEven, zoneAnalysis, groupSummary };
+      }
+
+      function renderGrids() {
+        el.zone1Grid.innerHTML = '';
+        for (let n = Z1_MIN; n <= Z1_MAX; n++) {
+          const isSelected = state.prevZ1.includes(n);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = pad2(n);
+          btn.className = isSelected
+            ? 'ball-btn h-10 rounded-xl font-bold text-sm bg-teal-700 text-white shadow-sm ring-2 ring-teal-300'
+            : 'ball-btn h-10 rounded-xl font-semibold text-sm bg-slate-100 hover:bg-slate-200 text-slate-700';
+          btn.addEventListener('click', () => toggleZ1Number(n));
+          el.zone1Grid.appendChild(btn);
+        }
+
+        el.zone2Grid.innerHTML = '';
+        for (let z = Z2_MIN; z <= Z2_MAX; z++) {
+          const isSelected = state.prevZ2 === z;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = pad2(z);
+          btn.className = isSelected
+            ? 'ball-btn h-10 rounded-xl font-bold text-sm bg-rose-600 text-white shadow-sm ring-2 ring-rose-300'
+            : 'ball-btn h-10 rounded-xl font-semibold text-sm bg-rose-50 hover:bg-rose-100 text-rose-800';
+          btn.addEventListener('click', () => {
+            state.prevZ2 = z;
+            updatePrevDateBadge();
+            renderGrids();
+            renderSelectedBalls();
+            renderAnalysis();
+          });
+          el.zone2Grid.appendChild(btn);
+        }
+      }
+
+      function renderSelectedBalls() {
+        el.selectedBallsContainer.innerHTML = '';
+        if (state.prevZ1.length === 0) {
+          el.selectedBallsContainer.innerHTML = '<span class="text-xs text-slate-400">請選滿第一區 6 碼</span>';
+        } else {
+          state.prevZ1.forEach(n => {
+            const span = document.createElement('span');
+            span.className = 'inline-flex items-center justify-center w-8 h-8 rounded-full bg-teal-600 text-white font-bold text-xs shadow-sm';
+            span.textContent = pad2(n);
+            el.selectedBallsContainer.appendChild(span);
+          });
+        }
+        if (state.prevZ2) {
+          const plus = document.createElement('span');
+          plus.className = 'text-xs font-bold text-slate-400 mx-0.5';
+          plus.textContent = '+';
+          el.selectedBallsContainer.appendChild(plus);
+          const z2Span = document.createElement('span');
+          z2Span.className = 'inline-flex items-center justify-center w-8 h-8 rounded-full bg-rose-600 text-white font-bold text-xs shadow-sm';
+          z2Span.textContent = pad2(state.prevZ2);
+          el.selectedBallsContainer.appendChild(z2Span);
+        }
+        el.prevTextInput.value = `${state.prevZ1.map(pad2).join(' ')} + ${pad2(state.prevZ2 || 1)}`;
+        el.prevDrawDateBadge.textContent = state.prevDrawDateLabel;
+      }
+
+      function describeZoneBalance(small, large) {
+        if (small === 3 && large === 3) return '1~19 / 20~38 均衡';
+        const sLabel = small >= 4 ? '多' : (small >= 1 ? '少' : '無');
+        const lLabel = large >= 4 ? '多' : (large >= 1 ? '少' : '無');
+        return `1~19 ${sLabel} / 20~38 ${lLabel}`;
+      }
+
+      function renderAnalysis() {
+        const badgeSource = state.isDemo ? '含 11/30～12/10 實盤＋模擬資料' : '自訂歷史資料';
+        el.dataBadge.textContent = `目前：${badgeSource}（${state.history.length} 期）`;
+        const targetWdName = WEEKDAY_NAMES[state.targetWeekday];
+
+        const latestDraw = state.history[state.history.length - 1];
+        const targetDateStr = getNextTargetDateStr(latestDraw ? latestDraw.date : '2026/12/10', state.targetWeekday);
+        const targetLabel = `預測：${targetDateStr}（${targetWdName}）`;
+        el.targetDateBadge6.textContent = targetLabel;
+        el.targetDateBadge2.textContent = targetLabel;
+        el.targetDateBadge15.textContent = targetLabel;
+
+        el.weightFormulaNote.textContent = '第一區依四組加權頻率 (55%)、落球序拖牌 (25%) 與尾數機率 (20%) 計算；第二區採四組頻率 (60%) 與條件轉移 (40%)。';
+
+        if (state.prevZ1.length !== Z1_COUNT || !state.prevZ2 || state.history.length < 2) {
+          el.topTailsSummary.innerHTML = '<span class="text-sm text-slate-400">請選滿第一區 6 碼＋第二區 1 碼</span>';
+          el.topNumsSummary.innerHTML = '<span class="text-sm text-slate-400">請選滿第一區 6 碼＋第二區 1 碼</span>';
+          el.twoStarPairsContainer.innerHTML = '<span class="text-sm text-slate-400 col-span-2">請先選滿號碼</span>';
+          return;
+        }
+
+        const { tailResults, numResults, z2Results, twoStarPairs, sumOddEven, zoneAnalysis, groupSummary } = analyzeProbabilities(
+          state.history, state.prevZ1, state.prevZ2
+        );
+
+        el.topTailsSummary.innerHTML = tailResults.slice(0, 3).map((item, idx) => `
+          <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl ${idx === 0 ? 'bg-teal-100 text-teal-900 border border-teal-300' : 'bg-slate-100 text-slate-800'}">
+            <span class="font-bold text-xs">${item.tail}尾</span>
+            <span class="text-[11px] font-semibold opacity-80">${(item.combined * 100).toFixed(1)}%</span>
+          </div>
+        `).join('');
+
+        const prevTailsList = [...new Set(state.prevZ1.map(n => n % 10))].sort((a, b) => a - b);
+        el.prevTailsNote.textContent = `前期第一區尾數：${prevTailsList.map(t => t + '尾').join('、')}`;
+
+        const topZ2 = z2Results[0];
+        el.topNumsSummary.innerHTML = numResults.slice(0, 6).map(item => `
+          <div class="flex flex-col items-center">
+            <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-teal-600 text-white font-bold text-xs shadow-sm">${pad2(item.num)}</span>
+            <span class="text-[10px] text-slate-500 mt-1">${(item.prob * 100).toFixed(1)}%</span>
+          </div>
+        `).join('') + `
+          <span class="text-slate-400 font-bold px-0.5 self-start mt-1.5">+</span>
+          <div class="flex flex-col items-center">
+            <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-rose-600 text-white font-bold text-xs shadow-sm ring-2 ring-rose-200">${pad2(topZ2.z2)}</span>
+            <span class="text-[10px] text-rose-700 font-semibold mt-1">${(topZ2.combined * 100).toFixed(1)}%</span>
+          </div>
+        `;
+
+        el.twoStarPairsContainer.innerHTML = twoStarPairs.map((p, idx) => `
+          <div class="flex items-center justify-between px-2.5 py-2 rounded-xl border ${idx === 0 ? 'bg-emerald-50 border-emerald-300' : 'bg-slate-50 border-slate-200'}">
+            <div class="flex items-center gap-1">
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-600 text-white font-bold text-xs">${pad2(p.a)}</span>
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-600 text-white font-bold text-xs">${pad2(p.b)}</span>
+            </div>
+            <span class="text-[11px] font-medium text-slate-600">同開${p.coCount}次</span>
+          </div>
+        `).join('');
+
+        el.groupCardsContainer.innerHTML = groupSummary.map((gs, idx) => `
+          <div class="p-3.5 rounded-xl border ${idx === 0 ? 'bg-teal-50/80 border-teal-300' : 'bg-slate-50 border-slate-200'} space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-800">${gs.title}</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${idx === 0 ? 'bg-teal-600 text-white' : 'bg-slate-200 text-slate-700'}">權重 ${gs.pct}</span>
+            </div>
+            <div class="text-[11px] text-slate-500">實際樣本：${gs.drawCount} 期</div>
+            <div class="text-xs font-mono text-slate-800">熱門：${gs.drawCount > 0 ? gs.topNums.map(x => pad2(x.num)).join(' ') : '—'}</div>
+            <div class="text-[11px] text-slate-600">${gs.drawCount > 0 ? `最熱尾數：${gs.bestTail}尾` : '尚無資料'}</div>
+          </div>
+        `).join('');
+
+        // Sum Odd/Even
+        const prevParityLabel = sumOddEven.prevParity === 'odd' ? '奇數' : '偶數';
+        el.prevSumBadge.textContent = `前一期總和：${sumOddEven.prevSum}（${prevParityLabel}）`;
+        const oddWinner = sumOddEven.odd.combined >= sumOddEven.even.combined;
+        el.sumOddEvenCards.innerHTML = `
+          <div class="p-3.5 rounded-xl border ${oddWinner ? 'bg-teal-50 border-teal-300' : 'bg-slate-50 border-slate-200'}">
+            <div class="text-xs font-semibold text-slate-500">下期總和為【奇數】</div>
+            <div class="text-xl font-bold text-slate-900 mt-1">${(sumOddEven.odd.combined * 100).toFixed(1)}%</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">近80期開出 ${sumOddEven.odd.count} 次</div>
+          </div>
+          <div class="p-3.5 rounded-xl border ${!oddWinner ? 'bg-teal-50 border-teal-300' : 'bg-slate-50 border-slate-200'}">
+            <div class="text-xs font-semibold text-slate-500">下期總和為【偶數】</div>
+            <div class="text-xl font-bold text-slate-900 mt-1">${(sumOddEven.even.combined * 100).toFixed(1)}%</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">近80期開出 ${sumOddEven.even.count} 次</div>
+          </div>
+        `;
+        el.sumOddEvenTableBody.innerHTML = [
+          { label: '奇數總和', data: sumOddEven.odd, highlight: oddWinner },
+          { label: '偶數總和', data: sumOddEven.even, highlight: !oddWinner }
+        ].map(row => `
+          <tr class="${row.highlight ? 'bg-teal-50/50 font-medium' : ''}">
+            <td class="py-2 px-3 font-semibold text-slate-800">${row.label}</td>
+            <td class="py-2 px-3 text-right font-semibold text-teal-700">${(row.data.combined * 100).toFixed(2)}%</td>
+            <td class="py-2 px-3 text-right text-slate-600">${(row.data.condProb * 100).toFixed(2)}%</td>
+            <td class="py-2 px-3 text-right text-slate-500">${(row.data.baseProb * 100).toFixed(2)}%</td>
+          </tr>
+        `).join('');
+
+        // Zone 1-19 vs 20-38
+        el.prevZoneBadge.textContent = `前期：1~19有${zoneAnalysis.prevSmallCount}碼 / 20~38有${zoneAnalysis.prevLargeCount}碼`;
+        const smallMajorWinner = zoneAnalysis.smallMajor.combined >= zoneAnalysis.largeMajor.combined;
+        el.zoneSummaryCards.innerHTML = `
+          <div class="p-3.5 rounded-xl border ${smallMajorWinner ? 'bg-emerald-50 border-emerald-300' : 'bg-slate-50 border-slate-200'}">
+            <div class="text-xs font-semibold text-slate-500">1～19 較多（3碼以上）</div>
+            <div class="text-xl font-bold text-slate-900 mt-1">${(zoneAnalysis.smallMajor.combined * 100).toFixed(1)}%</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">基準 ${(zoneAnalysis.smallMajor.baseProb * 100).toFixed(1)}%（${zoneAnalysis.smallMajor.count}期）</div>
+          </div>
+          <div class="p-3.5 rounded-xl border ${!smallMajorWinner ? 'bg-emerald-50 border-emerald-300' : 'bg-slate-50 border-slate-200'}">
+            <div class="text-xs font-semibold text-slate-500">20～38 較多（4碼以上）</div>
+            <div class="text-xl font-bold text-slate-900 mt-1">${(zoneAnalysis.largeMajor.combined * 100).toFixed(1)}%</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">基準 ${(zoneAnalysis.largeMajor.baseProb * 100).toFixed(1)}%（${zoneAnalysis.largeMajor.count}期）</div>
+          </div>
+        `;
+        el.zoneDistTableBody.innerHTML = zoneAnalysis.splits.map(sp => `
+          <tr class="${sp.small === zoneAnalysis.prevSmallCount ? 'bg-emerald-50/40' : ''}">
+            <td class="py-2 px-3 font-semibold text-slate-800">${sp.small} 碼 : ${sp.large} 碼</td>
+            <td class="py-2 px-3 text-xs text-slate-600">${describeZoneBalance(sp.small, sp.large)}</td>
+            <td class="py-2 px-3 text-right text-slate-600">${sp.count} 期</td>
+            <td class="py-2 px-3 text-right font-semibold text-slate-800">${(sp.prob * 100).toFixed(1)}%</td>
+          </tr>
+        `).join('');
+
+        // Zone 2 Table & Chart
+        el.prevZ2Badge.textContent = `前期第二區：${pad2(state.prevZ2)}`;
+        el.zone2TableBody.innerHTML = z2Results.map((item, idx) => `
+          <tr class="${idx < 2 ? 'bg-rose-50/60 font-medium' : ''}">
+            <td class="py-2 px-3 font-bold text-rose-700">${pad2(item.z2)}</td>
+            <td class="py-2 px-3 text-right font-semibold text-rose-700">${(item.combined * 100).toFixed(2)}%</td>
+            <td class="py-2 px-3 text-right text-slate-600">${(item.condP * 100).toFixed(2)}%</td>
+            <td class="py-2 px-3 text-right text-slate-500">${item.count}次</td>
+          </tr>
+        `).join('');
+
+        const byZ2Order = [...z2Results].sort((a, b) => a.z2 - b.z2);
+        const top2Z2 = new Set(z2Results.slice(0, 2).map(x => x.z2));
+        const z2Labels = byZ2Order.map(x => pad2(x.z2));
+        const z2Values = byZ2Order.map(x => Number((x.combined * 100).toFixed(2)));
+        const z2Colors = byZ2Order.map(x => top2Z2.has(x.z2) ? '#e11d48' : '#cbd5e1');
+        if (state.zone2ChartInstance) {
+          state.zone2ChartInstance.data.labels = z2Labels;
+          state.zone2ChartInstance.data.datasets[0].data = z2Values;
+          state.zone2ChartInstance.data.datasets[0].backgroundColor = z2Colors;
+          state.zone2ChartInstance.update();
+        } else if (typeof Chart !== 'undefined') {
+          state.zone2ChartInstance = new Chart(el.zone2Chart.getContext('2d'), {
+            type: 'bar',
+            data: { labels: z2Labels, datasets: [{ label: '綜合機率 (%)', data: z2Values, backgroundColor: z2Colors, borderRadius: 6 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { callback: v => v + '%' } } } }
+          });
+        }
+
+        // Tail Table & Chart
+        el.tailTableBody.innerHTML = tailResults.map((item, idx) => `
+          <tr class="${idx < 3 ? 'bg-teal-50/50 font-medium' : ''}">
+            <td class="py-2 px-3 font-semibold text-slate-800">${item.tail}尾</td>
+            <td class="py-2 px-3 text-right font-semibold text-teal-700">${(item.combined * 100).toFixed(2)}%</td>
+            <td class="py-2 px-3 text-right text-slate-600">${(item.condProb * 100).toFixed(2)}%</td>
+            <td class="py-2 px-3 text-right text-slate-500">${(item.baseProb * 100).toFixed(2)}%</td>
+          </tr>
+        `).join('');
+
+        const byTailOrder = [...tailResults].sort((a, b) => a.tail - b.tail);
+        const top3Tails = new Set(tailResults.slice(0, 3).map(t => t.tail));
+        const tLabels = byTailOrder.map(t => `${t.tail}尾`);
+        const tValues = byTailOrder.map(t => Number((t.combined * 100).toFixed(2)));
+        const tColors = byTailOrder.map(t => top3Tails.has(t.tail) ? '#0f766e' : '#cbd5e1');
+        if (state.tailChartInstance) {
+          state.tailChartInstance.data.labels = tLabels;
+          state.tailChartInstance.data.datasets[0].data = tValues;
+          state.tailChartInstance.data.datasets[0].backgroundColor = tColors;
+          state.tailChartInstance.update();
+        } else if (typeof Chart !== 'undefined') {
+          state.tailChartInstance = new Chart(el.tailChart.getContext('2d'), {
+            type: 'bar',
+            data: { labels: tLabels, datasets: [{ label: '綜合機率 (%)', data: tValues, backgroundColor: tColors, borderRadius: 6 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { callback: v => v + '%' } } } }
+          });
+        }
+
+        // Top 15
+        el.numTableBody.innerHTML = numResults.slice(0, 15).map((item, idx) => `
+          <tr class="${idx < 6 ? 'bg-teal-50/40' : ''}">
+            <td class="py-2 px-3 text-slate-500 font-medium">#${idx + 1}</td>
+            <td class="py-2 px-3"><span class="inline-flex items-center justify-center w-7 h-7 rounded-full ${idx < 6 ? 'bg-teal-600 text-white' : 'bg-slate-200 text-slate-800'} font-bold text-xs">${pad2(item.num)}</span></td>
+            <td class="py-2 px-3 text-right font-semibold text-slate-800">${(item.prob * 100).toFixed(2)}%</td>
+            <td class="py-2 px-3 text-right text-slate-600">${item.freq}次</td>
+            <td class="py-2 px-3 text-right text-slate-500">${item.missing}期</td>
+          </tr>
+        `).join('');
+      }
+
+      function setPrevFromLatest() {
+        const latest = state.history[state.history.length - 1];
+        if (!latest) return;
+        state.prevZ1 = [...latest.z1].sort((a, b) => a - b);
+        state.prevZ2 = latest.z2;
+        const wdLabel = WEEKDAY_NAMES[latest.weekday] || '';
+        const periodPart = latest.period ? `｜第${latest.period}期` : '';
+        state.prevDrawDateLabel = `最新一期獎號：${latest.date}（${wdLabel}${periodPart}）`;
+        state.targetWeekday = latest.weekday === 1 ? 4 : 1;
+      }
+
+      function toggleZ1Number(n) {
+        if (state.prevZ1.includes(n)) {
+          state.prevZ1 = state.prevZ1.filter(x => x !== n);
+        } else {
+          if (state.prevZ1.length >= Z1_COUNT) {
+            showToast('第一區最多只能選擇 6 個號碼，請先取消一個再選');
+            return;
+          }
+          state.prevZ1 = [...state.prevZ1, n].sort((a, b) => a - b);
+        }
+        updatePrevDateBadge();
+        renderGrids();
+        renderSelectedBalls();
+        renderAnalysis();
+      }
+
+      function parseSevenNumbers(raw) {
+        const tokens = raw.trim().split(/[\s,、;+]+/).filter(Boolean);
+        if (tokens.length !== 7 || tokens.some(t => !/^\d+$/.test(t))) {
+          return { error: '請輸入第一區 6 碼 + 第二區 1 碼（共 7 個數字）' };
+        }
+        const vals = tokens.map(t => parseInt(t, 10));
+        const z1 = vals.slice(0, 6);
+        const z2 = vals[6];
+        if (new Set(z1).size !== 6 || z1.some(n => n < Z1_MIN || n > Z1_MAX)) {
+          return { error: '第一區須為 6 個介於 01～38 的不重複號碼' };
+        }
+        if (z2 < Z2_MIN || z2 > Z2_MAX) {
+          return { error: '第二區須為 01～08 之間的號碼' };
+        }
+        return { z1, z2 };
+      }
+
+      function applyTextNumbers() {
+        const res = parseSevenNumbers(el.prevTextInput.value);
+        if (res.error) { showToast(res.error); return; }
+        state.prevZ1 = [...res.z1].sort((a, b) => a - b);
+        state.prevZ2 = res.z2;
+        updatePrevDateBadge();
+        renderGrids();
+        renderSelectedBalls();
+        renderAnalysis();
+        showToast('已依由小到大更新前一期號碼並以落球序重算');
+      }
+
+      // Event Listeners
+      function loadSyncSettings() {
+        try {
+          const raw = localStorage.getItem(SYNC_SETTINGS_KEY);
+          if (!raw) return { enabled: true, feedUrl: '' };
+          const obj = JSON.parse(raw);
+          return { enabled: obj.enabled !== false, feedUrl: typeof obj.feedUrl === 'string' ? obj.feedUrl.trim() : '' };
+        } catch (err) {
+          return { enabled: true, feedUrl: '' };
+        }
+      }
+
+      function saveSyncSettings() {
+        try {
+          localStorage.setItem(SYNC_SETTINGS_KEY, JSON.stringify({
+            enabled: el.autoSyncEnabled.checked,
+            feedUrl: el.syncFeedUrl.value.trim()
+          }));
+        } catch (err) {}
+      }
+
+      function formatHMS(d) {
+        return [d.getHours(), d.getMinutes(), d.getSeconds()].map(v => String(v).padStart(2, '0')).join(':');
+      }
+
+      function mergeDrawsAndRefresh(incomingDraws, markCustom) {
+        const mergedMap = new Map();
+        const addDraw = (item) => {
+          if (!item || !Array.isArray(item.z1) || item.z1.length !== Z1_COUNT) return;
+          const cleanZ1 = item.z1.map(n => parseInt(n, 10)).filter(n => n >= Z1_MIN && n <= Z1_MAX);
+          const z2Val = parseInt(item.z2, 10);
+          if (new Set(cleanZ1).size !== Z1_COUNT || !(z2Val >= Z2_MIN && z2Val <= Z2_MAX)) return;
+          const dateStr = item.date || formatYMD(new Date());
+          const dObj = parseYMD(dateStr);
+          const wd = item.weekday || (dObj ? (dObj.getDay() === 4 ? 4 : 1) : 1);
+          const key = item.period ? `P_${item.period}` : `D_${dateStr}`;
+          mergedMap.set(key, {
+            date: dateStr,
+            period: item.period ? String(item.period) : undefined,
+            weekday: wd,
+            z1: cleanZ1,
+            z2: z2Val
+          });
+        };
+
+        state.history.forEach(addDraw);
+        incomingDraws.forEach(addDraw);
+
+        const merged = Array.from(mergedMap.values()).sort((a, b) => {
+          if (a.date !== b.date) return a.date.localeCompare(b.date);
+          return (a.period || '').localeCompare(b.period || '');
+        });
+
+        const prevLatest = state.history[state.history.length - 1];
+        const nextLatest = merged[merged.length - 1];
+        const hasNew = !prevLatest || !nextLatest ||
+          nextLatest.date !== prevLatest.date ||
+          nextLatest.period !== prevLatest.period ||
+          nextLatest.z2 !== prevLatest.z2 ||
+          !sameSixSet(nextLatest.z1, prevLatest.z1);
+
+        state.history = merged.slice(-MAX_HISTORY);
+        if (markCustom) state.isDemo = false;
+        saveHistoryToStorage();
+        setPrevFromLatest();
+        el.historyParseStatus.textContent = `已載入 ${state.history.length} 期（最新：${nextLatest ? nextLatest.date : '—'}）`;
+        renderGrids();
+        renderSelectedBalls();
+        renderAnalysis();
+        return hasNew;
+      }
+
+      function parseRemotePayload(textOrJson) {
+        if (typeof textOrJson === 'string') {
+          const trimmed = textOrJson.trim();
+          if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+            textOrJson = JSON.parse(trimmed);
+          } else {
+            return parseHistoryText(trimmed, true);
+          }
+        }
+        const arr = Array.isArray(textOrJson) ? textOrJson : (textOrJson.draws || textOrJson.data || []);
+        const out = [];
+        for (const row of arr) {
+          if (Array.isArray(row.z1) && row.z1.length >= Z1_COUNT && row.z2) {
+            const dObj = parseYMD(row.date || '');
+            out.push({
+              date: row.date ? formatYMD(dObj || new Date()) : formatYMD(new Date()),
+              period: row.period ? String(row.period) : undefined,
+              weekday: row.weekday || (dObj && dObj.getDay() === 4 ? 4 : 1),
+              z1: row.z1.slice(0, Z1_COUNT).map(Number),
+              z2: Number(row.z2)
+            });
+          }
+        }
+        return out;
+      }
+
+      async function autoSyncLatestDraws(manual = false) {
+        const now = new Date();
+        const feedUrl = el.syncFeedUrl.value.trim();
+        const builtInUpdated = mergeDrawsAndRefresh(VERIFIED_RECENT_DRAWS, false);
+
+        if (!feedUrl) {
+          const curLatest = state.history[state.history.length - 1];
+          const pTxt = curLatest && curLatest.period ? ` 第${curLatest.period}期` : '';
+          el.autoSyncStatus.textContent = `已載入最新至 ${curLatest ? curLatest.date : ''}${pTxt}（檢查：${formatHMS(now)}）`;
+          if (manual) {
+            showToast(builtInUpdated ? '已自動更新至最新實盤資料並重整預測' : '目前已是最新期數（可填入遠端 JSON/CSV 網址自動抓取）');
+          }
+          return;
+        }
+
+        if (!/^https:\/\/.+/i.test(feedUrl)) {
+          el.autoSyncStatus.textContent = '同步網址須為 https:// 開頭';
+          if (manual) showToast('請輸入有效的 https:// 同步來源網址');
+          return;
+        }
+
+        el.autoSyncStatus.textContent = '正在檢查最新開獎...';
+        try {
+          const resp = await fetch(feedUrl, { cache: 'no-store' });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const rawText = await resp.text();
+          const remoteDraws = parseRemotePayload(rawText);
+          if (remoteDraws.length === 0) throw new Error('無有效獎號資料');
+
+          const updated = mergeDrawsAndRefresh(remoteDraws, true);
+          const curLatest = state.history[state.history.length - 1];
+          const pTxt = curLatest && curLatest.period ? ` 第${curLatest.period}期` : '';
+          el.autoSyncStatus.textContent = `已同步至 ${curLatest.date}${pTxt}（${formatHMS(now)}）`;
+          if (manual || updated) {
+            showToast(updated ? `已自動更新至 ${curLatest.date} 並重新整理數據` : '目前已經是最新開獎資料');
+          }
+        } catch (err) {
+          const curLatest = state.history[state.history.length - 1];
+          el.autoSyncStatus.textContent = `遠端同步暫時無法連線，已保留本地最新（${curLatest ? curLatest.date : '—'}）`;
+          if (manual) showToast('遠端來源連線失敗，已安全保留本地資料');
+        }
+      }
+
+      function setupAutoSyncScheduler() {
+        if (state.autoSyncTimer) clearInterval(state.autoSyncTimer);
+        state.autoSyncTimer = setInterval(() => {
+          if (!el.autoSyncEnabled.checked) return;
+          const now = new Date();
+          const wd = now.getDay();
+          if ((wd === 1 || wd === 4) && (now.getHours() > 20 || (now.getHours() === 20 && now.getMinutes() >= 45))) {
+            const todayStr = formatYMD(now);
+            const latest = state.history[state.history.length - 1];
+            if (!latest || latest.date < todayStr) {
+              autoSyncLatestDraws(false);
+            }
+          }
+        }, 60000);
+      }
+
+      el.autoSyncEnabled.addEventListener('change', () => {
+        saveSyncSettings();
+        showToast(el.autoSyncEnabled.checked ? '已開啟自動更新與重整' : '已暫停自動更新');
+      });
+      el.syncFeedUrl.addEventListener('change', saveSyncSettings);
+      el.btnSyncNow.addEventListener('click', () => {
+        saveSyncSettings();
+        autoSyncLatestDraws(true);
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && el.autoSyncEnabled.checked) {
+          autoSyncLatestDraws(false);
+        }
+      });
+
+      el.btnToggleHistory.addEventListener('click', () => {
+        const isHidden = el.historyPanel.classList.contains('hidden');
+        el.historyPanel.classList.toggle('hidden');
+        el.btnToggleHistory.textContent = isHidden ? '收合匯入區塊' : '展開匯入 / 貼上資料';
+      });
+
+      el.btnLoadDemo.addEventListener('click', () => {
+        state.history = generateDemoHistory(MAX_HISTORY);
+        state.isDemo = true;
+        saveHistoryToStorage();
+        setPrevFromLatest();
+        el.historyParseStatus.textContent = `已載入 ${state.history.length} 期（含 11/30～12/07 實盤開獎）`;
+          renderGrids();
+        renderSelectedBalls();
+        renderAnalysis();
+        showToast('已重設為預設 80 期資料（最新一期：2026/12/10）');
+      });
+
+      el.btnAppendDaily.addEventListener('click', () => {
+        const res = parseSevenNumbers(el.dailyAppendInput.value);
+        if (res.error) { showToast(res.error); return; }
+        const latest = state.history[state.history.length - 1];
+        const nextDateStr = getNextTargetDateStr(latest ? latest.date : '2026/12/10', state.targetWeekday);
+        const nextDateObj = parseYMD(nextDateStr) || new Date();
+        const wd = nextDateObj.getDay() === 4 ? 4 : 1;
+
+        state.history = [...state.history, { z1: res.z1, z2: res.z2, weekday: wd, date: nextDateStr }].slice(-MAX_HISTORY);
+        state.isDemo = false;
+        el.dailyAppendInput.value = '';
+        saveHistoryToStorage();
+        setPrevFromLatest();
+        el.historyParseStatus.textContent = `已載入 ${state.history.length} 期（自訂歷史資料）`;
+          renderGrids();
+        renderSelectedBalls();
+        renderAnalysis();
+        showToast(`已新增 ${nextDateStr} 開獎並保留最新 ${state.history.length} 期`);
+      });
+
+      el.dailyAppendInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') el.btnAppendDaily.click();
+      });
+
+      el.csvFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          el.historyTextarea.value = String(reader.result || '');
+          el.btnApplyHistory.click();
+        };
+        reader.readAsText(file, 'utf-8');
+      });
+
+      el.btnApplyHistory.addEventListener('click', () => {
+        const parsed = parseHistoryText(el.historyTextarea.value, el.newestFirstCheckbox.checked);
+        if (parsed.length < 2) { showToast('至少需要 2 期有效的歷史號碼才能進行分析'); return; }
+        state.history = parsed;
+        state.isDemo = false;
+        saveHistoryToStorage();
+        setPrevFromLatest();
+        el.historyParseStatus.textContent = `已載入 ${state.history.length} 期（自訂歷史資料）`;
+          renderGrids();
+        renderSelectedBalls();
+        renderAnalysis();
+        showToast(`成功匯入 ${state.history.length} 期歷史資料`);
+      });
+
+      el.btnUseLatest.addEventListener('click', () => {
+        if (state.history.length === 0) return;
+        setPrevFromLatest();
+          renderGrids();
+        renderSelectedBalls();
+        renderAnalysis();
+        showToast('已帶入最新一期獎號（由小到大顯示）');
+      });
+
+      el.btnClearPrev.addEventListener('click', () => {
+        state.prevZ1 = [];
+        state.prevZ2 = null;
+        state.prevDrawDateLabel = '已清除（請選第一區 6 碼 + 第二區 1 碼）';
+        renderGrids();
+        renderSelectedBalls();
+        renderAnalysis();
+      });
+
+      el.btnApplyText.addEventListener('click', applyTextNumbers);
+      el.prevTextInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') applyTextNumbers(); });
+
+
+      function initPWA() {
+        try {
+          function createIconPng(size) {
+            const c = document.createElement('canvas');
+            c.width = size;
+            c.height = size;
+            const ctx = c.getContext('2d');
+            if (!ctx) return '';
+            const grad = ctx.createLinearGradient(0, 0, size, size);
+            grad.addColorStop(0, '#0f766e');
+            grad.addColorStop(1, '#10b981');
+            const r = size * 0.22;
+            ctx.beginPath();
+            ctx.moveTo(r, 0);
+            ctx.lineTo(size - r, 0);
+            ctx.quadraticCurveTo(size, 0, size, r);
+            ctx.lineTo(size, size - r);
+            ctx.quadraticCurveTo(size, size, size - r, size);
+            ctx.lineTo(r, size);
+            ctx.quadraticCurveTo(0, size, 0, size - r);
+            ctx.lineTo(0, r);
+            ctx.quadraticCurveTo(0, 0, r, 0);
+            ctx.closePath();
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(size / 2, size / 2, size * 0.34, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.18)';
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `bold ${Math.round(size * 0.24)}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('威力彩', size / 2, size / 2 + size * 0.02);
+            return c.toDataURL('image/png');
+          }
+
+          const icon192 = createIconPng(192);
+          const icon512 = createIconPng(512);
+          const appleLink = document.getElementById('appleTouchIcon');
+          if (appleLink && icon192) appleLink.href = icon192;
+
+          const manifestObj = {
+            name: '威力彩 落球序拖牌與機率推測',
+            short_name: '威力彩',
+            description: '近80期四組加權、落球序拖牌、第一區與第二區機率分析工具',
+            start_url: '.',
+            display: 'standalone',
+            background_color: '#f8fafc',
+            theme_color: '#0f766e',
+            icons: [
+              ...(icon192 ? [{ src: icon192, sizes: '192x192', type: 'image/png' }] : []),
+              ...(icon512 ? [{ src: icon512, sizes: '512x512', type: 'image/png' }] : [])
+            ]
+          };
+          const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+          const manifestUrl = URL.createObjectURL(blob);
+          const manifestLink = document.getElementById('pwaManifestLink');
+          if (manifestLink) manifestLink.href = manifestUrl;
+        } catch (err) {}
+      }
+
+      // Init
+      initPWA();
+      const syncCfg = loadSyncSettings();
+      el.autoSyncEnabled.checked = syncCfg.enabled;
+      el.syncFeedUrl.value = syncCfg.feedUrl;
+
+      const saved = loadHistoryFromStorage();
+      if (saved) {
+        state.history = saved.slice(-MAX_HISTORY);
+        state.isDemo = false;
+      } else {
+        state.history = generateDemoHistory(MAX_HISTORY);
+        state.isDemo = true;
+      }
+      setPrevFromLatest();
+      renderGrids();
+      renderSelectedBalls();
+      renderAnalysis();
+      setupAutoSyncScheduler();
+      if (el.autoSyncEnabled.checked) {
+        autoSyncLatestDraws(false);
+      } else {
+        const curLatest = state.history[state.history.length - 1];
+        el.autoSyncStatus.textContent = `自動同步已暫停（目前最新：${curLatest ? curLatest.date : '—'}）`;
+      }
+    })();
+  </script>
+</body>
+</html>

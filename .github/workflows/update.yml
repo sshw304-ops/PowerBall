@@ -19,6 +19,7 @@ jobs:
           import json, os, re, xml.etree.ElementTree as ET
           from datetime import timedelta
           from email.utils import parsedate_to_datetime
+          from urllib.parse import parse_qs, urlparse
           import requests
           from bs4 import BeautifulSoup
 
@@ -40,56 +41,62 @@ jobs:
               {"date": "2026/12/03", "period": "115097", "z1": [37, 5, 29, 10, 38, 23], "z2": 6},
               {"date": "2026/12/07", "period": "115098", "z1": [17, 3, 34, 15, 25, 5], "z2": 2},
               {"date": "2026/12/10", "period": "115099", "z1": [19, 18, 7, 20, 15, 25], "z2": 3},
+              {"date": "2026/12/14", "period": "115100", "z1": [12, 28, 30, 9, 24, 38], "z2": 2},
           ]:
-              seen.setdefault(r["date"], r)
+              seen[r["date"]] = r
 
           try:
-              resp = requests.get("https://lotto.ctbcbank.com/result_all.htm", headers=HEADERS, timeout=15)
+              resp = requests.get("https://news.pchome.com.tw/lottery.php", headers=HEADERS, timeout=15)
               resp.encoding = resp.apparent_encoding or "utf-8"
               txt = BeautifulSoup(resp.text, "html.parser").get_text(" ", strip=True)
-              m = re.search(r"威力彩.*?第(\d+)\s*期.*?民國\s*(\d+)\s*年\s*(\d+)\s*月\s*(\d+)\s*日.*?第2區：\s*(\d+).*?第1區依開出順序排列：\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)", txt)
-              if m:
-                  period, roc_y, mon, day, z2, *ns = m.groups()
-                  d = f"{int(roc_y)+1911}/{int(mon):02d}/{int(day):02d}"
+              for m in re.finditer(r"(\d{4})年(\d{1,2})月(\d{1,2})日\s*[│|]\s*第(\d+)期\s*(\d{1,2})\s*[;\s]\s*(\d{1,2})\s*[;\s]\s*(\d{1,2})\s*[;\s]\s*(\d{1,2})\s*[;\s]\s*(\d{1,2})\s*[;\s]\s*(\d{1,2})\s*[;\s]\s*(\d{1,2})", txt):
+                  yr, mo, dy, period, *ns, z2 = m.groups()
                   z1 = [int(x) for x in ns]
                   z2v = int(z2)
-                  if len(set(z1)) == 6 and all(1 <= x <= 38 for x in z1) and 1 <= z2v <= 8:
+                  if len(set(z1)) == 6 and all(1 <= x <= 38 for x in z1) and 1 <= z2v <= 8 and int(period) % 1000 < 150:
+                      d = f"{yr}/{int(mo):02d}/{int(dy):02d}"
                       seen[d] = {"date": d, "period": period, "z1": z1, "z2": z2v}
-                      print("CTBC OK:", seen[d])
+                      print("PChome OK:", seen[d])
           except Exception as e:
-              print("CTBC skip:", repr(e))
+              print("PChome skip:", repr(e))
 
           try:
-              rss_url = "https://news.google.com/rss/search?q=%E5%A8%81%E5%8A%9B%E5%BD%A9+%E9%96%8B%E7%8D%8E+%E7%AC%AC&hl=zh-TW&gl=TW&ceid=TW:zh-Hant"
+              rss_url = "https://www.bing.com/news/search?q=%E5%A8%81%E5%8A%9B%E5%BD%A9+%E9%96%8B%E7%8D%8E+%E7%AC%AC%E4%BA%8C%E5%8D%80&format=rss&mkt=zh-TW"
               r = requests.get(rss_url, headers=HEADERS, timeout=15)
               root = ET.fromstring(r.text)
               for item in root.findall(".//item")[:8]:
                   title = item.findtext("title") or ""
+                  desc = item.findtext("description") or ""
                   link = item.findtext("link") or ""
                   pub = item.findtext("pubDate") or ""
-                  if "威力彩" not in title:
+                  if "威力彩" not in title + desc:
                       continue
                   try:
                       dt_tw = parsedate_to_datetime(pub) + timedelta(hours=8)
                       d_str = dt_tw.strftime("%Y/%m/%d")
                   except Exception:
                       continue
+                  texts = [desc]
+                  qs = parse_qs(urlparse(link).query)
+                  real_url = qs.get("url", [link])[0]
                   try:
-                      art = requests.get(link, headers=HEADERS, timeout=12, allow_redirects=True)
+                      art = requests.get(real_url, headers=HEADERS, timeout=12)
                       art.encoding = art.apparent_encoding or "utf-8"
-                      body = BeautifulSoup(art.text, "html.parser").get_text(" ", strip=True)
-                      pm = re.search(r"威力彩\s*第\s*(\d{6,9})\s*期[^0-9]{1,40}(\d{1,2})\s*[、,，\s]\s*(\d{1,2})\s*[、,，\s]\s*(\d{1,2})\s*[、,，\s]\s*(\d{1,2})\s*[、,，\s]\s*(\d{1,2})\s*[、,，\s]\s*(\d{1,2}).*?第[二2]區[^0-9]{0,10}(\d{1,2})", body)
+                      texts.append(BeautifulSoup(art.text, "html.parser").get_text(" ", strip=True))
+                  except Exception:
+                      pass
+                  for body in texts:
+                      pm = re.search(r"威力彩\s*(?:第\s*(\d{6,9})\s*期)?[^0-9]{1,45}(\d{1,2})\s*[、,，\s]+\s*(\d{1,2})\s*[、,，\s]+\s*(\d{1,2})\s*[、,，\s]+\s*(\d{1,2})\s*[、,，\s]+\s*(\d{1,2})\s*[、,，\s]+\s*(\d{1,2}).*?第[二2]區[^0-9]{0,12}(\d{1,2})", body)
                       if pm:
                           period, *ns, z2 = pm.groups()
                           z1 = [int(x) for x in ns]
                           z2v = int(z2)
                           if len(set(z1)) == 6 and all(1 <= x <= 38 for x in z1) and 1 <= z2v <= 8:
-                              seen[d_str] = {"date": d_str, "period": period, "z1": z1, "z2": z2v}
-                              print("RSS OK:", seen[d_str])
-                  except Exception:
-                      pass
+                              seen[d_str] = {"date": d_str, "period": period or "", "z1": z1, "z2": z2v}
+                              print("Bing OK:", seen[d_str])
+                              break
           except Exception as e:
-              print("RSS skip:", repr(e))
+              print("Bing skip:", repr(e))
 
           draws = [seen[k] for k in sorted(seen.keys())][-80:]
           with open("latest.json", "w", encoding="utf-8") as f:
